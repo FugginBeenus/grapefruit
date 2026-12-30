@@ -1,5 +1,15 @@
 # Changelog
 
+## [2.3.2] - 2026-12-30
+
+### Fixed
+- Test Connection for Plex now checks your token. Before, it said OK with any token, and the 401 error only showed up later. If Plex refuses the token, the app now says so and tells you what to do.
+- Saved Plex and Spotify logins no longer break when your computer's name changes. Your current logins carry over the first time you open this version. If you go back to an older version after that, you will need to sign in again.
+- The Music Library Path box in the Plex settings now says what it is for. It is optional.
+
+### Changed
+- On Mac and Linux, the folder that holds your settings and logins is now private to your user account.
+
 ## [2.3.1] - 2026-09-16
 
 ### Fixed
