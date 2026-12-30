@@ -488,13 +488,17 @@ export default function Settings() {
           {connected && <span className="text-[11px] text-ok font-medium">Connected</span>}
         </div>
 
+        {error && (
+          <div className="mt-4 p-4 rounded-xl bg-err-muted border border-err/20 text-[13px] text-err">{error}</div>
+        )}
+
         <div className="mt-4">
           <Field
-            label="Music Library Path"
+            label="Music Library Path (optional)"
             placeholder="/path/to/your/music"
             value={musicPath}
             onChange={setMusicPath}
-            hint="Local path to the music folder Plex indexes. Used for high-accuracy filename matching."
+            hint="Your music folder on this computer. It pre-fills Device Sync and the folder picker. Plex connects fine without it."
           />
         </div>
 
@@ -531,7 +535,7 @@ export default function Settings() {
           </button>
           {showTokenHelp && (
             <ol className="text-[12px] text-t-secondary space-y-1.5 list-decimal list-inside leading-relaxed mt-3 pl-1">
-              <li>Open Plex Web App and sign in</li>
+              <li>Open Plex Web App and sign in as the <strong>server owner</strong>. Each profile has its own token, and others may be refused.</li>
               <li>Browse to any media item, click the three-dot menu</li>
               <li>Click <strong>Get Info</strong> then <strong>View XML</strong></li>
               <li>
@@ -542,11 +546,6 @@ export default function Settings() {
           )}
         </div>
       </div>
-
-      {/* Error */}
-      {error && (
-        <div className="p-4 rounded-xl bg-err-muted border border-err/20 text-[13px] text-err mb-4">{error}</div>
-      )}
 
       {/* Soulseek */}
       <div ref={soulseekRef}><SoulseekCard /></div>

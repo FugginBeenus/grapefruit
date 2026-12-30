@@ -113,6 +113,8 @@ Grapefruit talks to Soulseek through [slskd](https://github.com/slskd/slskd), a 
 Settings, Plex Server has a built-in walkthrough, or see
 [Plex's guide](https://support.plex.tv/articles/204059436-finding-an-authentication-token-x-plex-token/).
 
+Copy the token while signed in as the server owner. Each Plex profile has its own token, and one from another profile may be refused.
+
 ## Development
 
 Requirements: Node 18+, Rust ([rustup.rs](https://rustup.rs)), Python 3.10+

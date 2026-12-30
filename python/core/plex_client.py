@@ -22,11 +22,11 @@ class PlexClient:
     """Interact with a Plex Media Server for playlist operations."""
 
     def __init__(self, server_url: str, token: str):
-        self._base = server_url.rstrip("/")
-        self._token = token
+        self._base = server_url.strip().rstrip("/")
+        self._token = token.strip()
         self._session = requests.Session()
         self._session.headers.update({
-            "X-Plex-Token": token,
+            "X-Plex-Token": self._token,
             "Accept": "application/json",
             "X-Plex-Client-Identifier": "grapefruit-music-app",
             "X-Plex-Product": "Grapefruit",
@@ -42,7 +42,8 @@ class PlexClient:
         Raises PlexConnectionError on failure.
         """
         try:
-            resp = self._get("/identity")
+            # Not /identity: it answers without a valid token.
+            resp = self._get("/")
             info = resp.get("MediaContainer", resp)
             self._machine_id = info.get("machineIdentifier", "")
             return {
@@ -50,6 +51,8 @@ class PlexClient:
                 "version": info.get("version", ""),
                 "machineIdentifier": self._machine_id,
             }
+        except PlexClientError:
+            raise
         except (requests.ConnectionError, requests.Timeout) as e:
             raise PlexConnectionError(
                 f"Couldn't reach Plex at {self._base}. Check the server URL and "
@@ -422,12 +425,21 @@ class PlexClient:
 
     # ── HTTP Helpers ─────────────────────────────────────────────────
 
+    def _check(self, resp: requests.Response) -> None:
+        """Raise on a bad status, in plain words when the token is rejected."""
+        if resp.status_code == 401:
+            raise PlexConnectionError(
+                "Plex did not accept this token. Sign in to Plex as the server "
+                "owner and copy a new one. Each Plex profile has its own token."
+            )
+        resp.raise_for_status()
+
     def _get(self, path: str, params: dict = None,
              timeout: int = 20) -> dict:
         """GET request, returning parsed JSON."""
         url = self._base + path
         resp = self._session.get(url, params=params, timeout=timeout)
-        resp.raise_for_status()
+        self._check(resp)
         return resp.json()
 
     def _post(self, path: str, params: dict = None) -> dict:
@@ -435,7 +447,7 @@ class PlexClient:
         with a 2xx and an empty/non-JSON body (Plex does this on some writes)."""
         url = self._base + path
         resp = self._session.post(url, params=params, timeout=20)
-        resp.raise_for_status()
+        self._check(resp)
         try:
             return resp.json()
         except ValueError:
@@ -445,11 +457,11 @@ class PlexClient:
         """PUT request, returning parsed JSON."""
         url = self._base + path
         resp = self._session.put(url, params=params, timeout=20)
-        resp.raise_for_status()
+        self._check(resp)
         return resp.json()
 
     def _delete(self, path: str, params: dict = None) -> None:
         """DELETE request."""
         url = self._base + path
         resp = self._session.delete(url, params=params, timeout=20)
-        resp.raise_for_status()
+        self._check(resp)

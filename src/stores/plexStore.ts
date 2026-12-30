@@ -72,7 +72,7 @@ export const usePlexStore = create<PlexState>((set, get) => ({
       set({ connected: true, serverName: info.name, testing: false });
       return true;
     } catch (e) {
-      set({ connected: false, testing: false, error: String(e) });
+      set({ connected: false, sections: [], testing: false, error: String(e) });
       return false;
     }
   },
