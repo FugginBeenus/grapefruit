@@ -1,8 +1,8 @@
 """Spotify account configuration persistence.
 
 Stores the user's Spotify Developer app Client ID plus OAuth tokens.
-Tokens are encrypted at rest with the same machine-derived Fernet key
-used for the Plex token (see plex_config for details).
+Tokens are encrypted at rest with the same Fernet key used for the Plex
+token (see plex_config for details).
 """
 
 from __future__ import annotations

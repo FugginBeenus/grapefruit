@@ -1,9 +1,10 @@
 """Plex server configuration persistence.
 
 The Plex token is encrypted at rest using Fernet symmetric encryption
-(from the ``cryptography`` library).  A machine-specific key is derived
-via PBKDF2-HMAC-SHA256 from the local hostname combined with a random
-salt that is persisted next to the config file.
+(from the ``cryptography`` library).  The key comes from a random salt
+that is persisted next to the config file, in a folder only the user can
+open.  Older versions also mixed in the hostname, so a computer rename
+broke saved logins.  Those tokens are re-encrypted at startup.
 
 If the ``cryptography`` package is not installed, the module falls back
 to base64 obfuscation (not cryptographically secure, but still avoids
@@ -13,14 +14,19 @@ storing the token as readable plaintext).
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
 import socket
+from contextlib import suppress
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 CONFIG_PATH = Path.home() / ".grapefruit" / "plex_config.json"
 _SALT_PATH = CONFIG_PATH.with_suffix(".salt")
+
+# Marks tokens whose key does not use the hostname.
+_V2 = "v2:"
 
 # ---------------------------------------------------------------------------
 # Encryption helpers
@@ -46,8 +52,13 @@ def _get_or_create_salt() -> bytes:
     return salt
 
 
-def _derive_fernet_key(salt: bytes) -> bytes:
-    """Derive a Fernet key from the machine hostname + salt via PBKDF2."""
+def _fernet_key(salt: bytes) -> bytes:
+    """Derive a Fernet key from the random salt."""
+    return base64.urlsafe_b64encode(hashlib.sha256(salt).digest())
+
+
+def _hostname_key(salt: bytes) -> bytes:
+    """Key used by older versions. Only for reading their tokens."""
     kdf = PBKDF2HMAC(
         algorithm=hashes.SHA256(),
         length=32,
@@ -63,30 +74,51 @@ def _encrypt_token(plaintext: str) -> str:
     if not plaintext:
         return ""
     if _HAS_CRYPTO:
-        salt = _get_or_create_salt()
-        f = Fernet(_derive_fernet_key(salt))
-        return f.encrypt(plaintext.encode("utf-8")).decode("ascii")
+        f = Fernet(_fernet_key(_get_or_create_salt()))
+        return _V2 + f.encrypt(plaintext.encode("utf-8")).decode("ascii")
     # Fallback: base64 obfuscation
     return base64.urlsafe_b64encode(plaintext.encode("utf-8")).decode("ascii")
 
 
 def _decrypt_token(ciphertext: str) -> str:
-    """Decrypt *ciphertext* and return the plaintext token."""
+    """Return the plaintext token, or "" if *ciphertext* can't be decrypted."""
     if not ciphertext:
         return ""
     if _HAS_CRYPTO:
         salt = _get_or_create_salt()
-        f = Fernet(_derive_fernet_key(salt))
+        key = _fernet_key(salt) if ciphertext.startswith(_V2) else _hostname_key(salt)
         try:
-            return f.decrypt(ciphertext.encode("ascii")).decode("utf-8")
+            raw = ciphertext.removeprefix(_V2).encode("ascii")
+            return Fernet(key).decrypt(raw).decode("utf-8")
         except (InvalidToken, Exception):
             # If decryption fails the value may be a legacy base64 fallback.
             pass
+    if ciphertext.startswith((_V2, "gAAAA")):  # Fernet, but not our key
+        return ""
     # Fallback: base64 de-obfuscation
     try:
         return base64.urlsafe_b64decode(ciphertext.encode("ascii")).decode("utf-8")
     except Exception:
         return ciphertext  # Last resort: return as-is
+
+
+def upgrade_saved_logins() -> None:
+    """Make the config folder private and re-encrypt tokens from older versions."""
+    folder = CONFIG_PATH.parent
+    with suppress(OSError):
+        folder.mkdir(parents=True, exist_ok=True)
+        folder.chmod(0o700)
+    for path in folder.glob("*_config.json"):
+        # A bad file must not stop the app from starting.
+        with suppress(Exception):
+            data = json.loads(path.read_text(encoding="utf-8"))
+            old = {k: _decrypt_token(v) for k, v in data.items()
+                   if k.startswith("encrypted_") and not v.startswith(_V2)}
+            new = {k: _encrypt_token(token) for k, token in old.items() if token}
+            if new:
+                tmp = path.with_suffix(".tmp")
+                tmp.write_text(json.dumps(data | new, indent=2), encoding="utf-8")
+                tmp.replace(path)
 
 
 # ---------------------------------------------------------------------------

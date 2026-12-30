@@ -10,6 +10,7 @@ import threading
 import traceback
 from concurrent.futures import ThreadPoolExecutor
 
+from core.plex_config import upgrade_saved_logins
 from rpc_handler import RpcHandler
 
 # Thread-safe stdout writer
@@ -59,6 +60,7 @@ def handle_request(handler: RpcHandler, request: dict) -> None:
 
 
 def main():
+    upgrade_saved_logins()
     handler = RpcHandler(notify_fn=notify)
     executor = ThreadPoolExecutor(max_workers=3)
 
